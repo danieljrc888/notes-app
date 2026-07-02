@@ -1,0 +1,48 @@
+.sidebar {
+  width: 256px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  padding-top: 24px;
+}
+
+.row,
+.catRow {
+  display: flex;
+  align-items: center;
+  padding: 10px 16px;
+  cursor: pointer;
+  border-radius: 8px;
+  background: transparent;
+  border: none;
+  font-family: inherit;
+  text-align: left;
+}
+
+.catRow {
+  flex-direction: row;
+  gap: 8px;
+}
+
+.row:hover,
+.catRow:hover {
+  background: var(--hover-tint-soft);
+}
+
+.name,
+.nameActive {
+  flex-grow: 1;
+  font-size: 12px;
+  font-weight: 400;
+  color: #000;
+}
+
+.nameActive {
+  font-weight: 700;
+}
+
+.count {
+  font-size: 12px;
+  font-weight: 400;
+  color: #000;
+}
