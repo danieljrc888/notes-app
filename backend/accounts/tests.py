@@ -33,6 +33,25 @@ class SignupTests(APITestCase):
             response.data["email"], ["user with this email already exists."]
         )
 
+    def test_signup_duplicate_email_case_variant(self):
+        User.objects.create_user(email="a@b.com", password="sturdy-pass-1")
+        for variant in ["a@B.com", "A@b.com"]:
+            response = self.client.post(
+                SIGNUP_URL, {"email": variant, "password": "sturdy-pass-2"}
+            )
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+            self.assertEqual(
+                response.data["email"], ["user with this email already exists."]
+            )
+        self.assertEqual(User.objects.count(), 1)
+
+    def test_signup_normalizes_email_domain(self):
+        response = self.client.post(
+            SIGNUP_URL, {"email": "dan@EXAMPLE.com", "password": "sturdy-pass-1"}
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(User.objects.filter(email="dan@example.com").exists())
+
     def test_signup_weak_password(self):
         for weak in ["short", "password", "12345678"]:
             response = self.client.post(

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { getToken } from "@/lib/auth";
 import { CATEGORIES, colorOf, fillOf, DEFAULT_CATEGORY, type CategoryName } from "@/lib/categories";
 import { friendlyDate, friendlyTime } from "@/lib/dates";
@@ -21,6 +21,7 @@ export default function NoteEditor({ noteId }: { noteId?: string }) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [ready, setReady] = useState(isNew);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     if (!getToken()) {
@@ -44,6 +45,7 @@ export default function NoteEditor({ noteId }: { noteId?: string }) {
   async function closeEditor() {
     if (busy) return;
     setBusy(true);
+    setError("");
     try {
       if (isNew) {
         if (title.trim() || body.trim()) {
@@ -53,7 +55,9 @@ export default function NoteEditor({ noteId }: { noteId?: string }) {
         await api.updateNote(noteId, { title, body, category });
       }
     } catch (err) {
-      console.error(err);
+      setError(err instanceof ApiError ? err.message : "Could not save your note. Try again.");
+      setBusy(false);
+      return;
     }
     router.push("/notes");
   }
@@ -61,10 +65,13 @@ export default function NoteEditor({ noteId }: { noteId?: string }) {
   async function deleteNote() {
     if (busy || noteId === undefined) return;
     setBusy(true);
+    setError("");
     try {
       await api.deleteNote(noteId);
     } catch (err) {
-      console.error(err);
+      setError(err instanceof ApiError ? err.message : "Could not delete your note. Try again.");
+      setBusy(false);
+      return;
     }
     router.push("/notes");
   }
@@ -130,12 +137,15 @@ export default function NoteEditor({ noteId }: { noteId?: string }) {
           boxShadow: `inset 0 0 0 3px ${colorOf(category)}, 1px 1px 2px 0 rgba(0,0,0,0.25)`,
         }}
       >
-        <span className={styles.metaLine}>{metaText}</span>
+        <span className={styles.metaLine}>
+          {error ? <span className={styles.error}>{error}</span> : metaText}
+        </span>
         <input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Note Title"
           className={styles.titleInput}
+          maxLength={255}
         />
         <textarea
           value={body}

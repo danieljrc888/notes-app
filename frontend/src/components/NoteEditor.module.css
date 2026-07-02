@@ -118,6 +118,10 @@
   color: #000;
 }
 
+.error {
+  color: rgb(196, 77, 58);
+}
+
 .titleInput {
   width: 100%;
   font-family: var(--font-serif);

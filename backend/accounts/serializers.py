@@ -18,6 +18,13 @@ class SignupSerializer(serializers.ModelSerializer):
         fields = ["email", "password"]
         extra_kwargs = {"password": {"write_only": True}}
 
+    def validate_email(self, value):
+        # create_user normalizes on save, so case variants must be caught here, not by UniqueValidator
+        value = User.objects.normalize_email(value)
+        if User.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError("user with this email already exists.")
+        return value
+
     def validate(self, attrs):
         try:
             validate_password(attrs["password"], user=User(email=attrs["email"]))
