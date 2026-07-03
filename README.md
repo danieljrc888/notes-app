@@ -64,6 +64,43 @@ Vitest). Also `npm run lint` and `npm run build`.
   (inset ring borders, category fills, multi-column masonry) is specific enough
   that a component library would fight it.
 
+## How it was built
+
+Design-first: the `docs/` folder holds the design spec and API contract, pulled
+out of the reference before any code — they kept the backend and frontend honest
+with each other. From there:
+
+1. **Backend first** — custom email user model and token auth, then the notes API
+   with ownership enforced at the queryset level, then the tests around it.
+2. **Frontend against the contract** — Next.js App Router with CSS Modules, built
+   to the agreed API shape so the two halves met in the middle.
+3. **Then the extras** — user-managed categories (a data migration reshaped the
+   old fixed set into an owned model without losing existing notes) and the
+   autosaving editor (save-on-close became a debounced, single-flight save loop).
+
+Tests, lint, and a production build gated every step. The suites (33 backend,
+37 frontend) sit mostly around the domain logic that's easy to get subtly wrong:
+per-user seeding, ownership, delete-reassign, filtering, and the autosave loop.
+
+## AI tooling
+
+Built with **Claude Code** (Anthropic's CLI) used as a pair-programmer
+throughout. Concretely, it drove:
+
+- **Scaffolding** the Django/DRF backend and the Next.js frontend from the design
+  spec and API contract.
+- **Translating the design** into CSS Modules and design tokens — the multi-column
+  masonry, inset-ring borders, and category fills.
+- **Writing the test suites** and iterating until green.
+- **The category migration** — reshaping fixed categories into a per-user owned
+  model while preserving existing notes.
+- **The autosave rework** — turning save-on-close into the debounced,
+  single-flight loop.
+- **Review passes** on error handling, auth, and the ownership model.
+
+The loop was tight: propose a change, run tests + lint + build, keep only what
+passed.
+
 ## Repo layout
 
 ```
