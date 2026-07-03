@@ -1,29 +1,24 @@
-import { CATEGORIES, type CategoryName } from "./categories";
-import type { Note } from "./types";
+import type { Category, Note } from "./types";
 
-export type Filter = CategoryName | "All";
+export type Filter = number | "All";
 
 export function filterNotes(notes: Note[], filter: Filter): Note[] {
   return filter === "All" ? notes : notes.filter((n) => n.category === filter);
 }
 
 // Counts are always computed from ALL notes, never the filtered set.
-export function categoryCounts(notes: Note[]): Record<CategoryName, number> {
-  const counts = Object.fromEntries(CATEGORIES.map((c) => [c.name, 0])) as Record<
-    CategoryName,
-    number
-  >;
-  for (const note of notes) {
-    if (note.category in counts) counts[note.category]++;
-  }
+export function categoryCounts(notes: Note[]): Record<number, number> {
+  const counts: Record<number, number> = {};
+  for (const note of notes) counts[note.category] = (counts[note.category] ?? 0) + 1;
   return counts;
 }
 
-export function sidebarCategories(notes: Note[]) {
+export interface SidebarCategory extends Category {
+  count: number;
+}
+
+// One row per user category (managed here), each with its live note count.
+export function sidebarCategories(categories: Category[], notes: Note[]): SidebarCategory[] {
   const counts = categoryCounts(notes);
-  return CATEGORIES.filter((c) => counts[c.name] > 0).map((c) => ({
-    name: c.name,
-    color: c.color,
-    count: counts[c.name],
-  }));
+  return categories.map((c) => ({ ...c, count: counts[c.id] ?? 0 }));
 }

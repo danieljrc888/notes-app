@@ -7,14 +7,16 @@ A cozy little notes app — Django REST backend, Next.js frontend.
 - Email + password signup/login (token auth), with playful copy
   ("Yay, You're Back!" / "Yay, New Friend!").
 - Notes CRUD scoped to the logged-in user.
-- Four fixed categories (Random Thoughts, School, Personal, Drama) with a warm
-  color system; the sidebar shows only non-empty categories with live counts,
-  and filtering happens client-side.
+- User-managed categories: create, rename, recolor (from a warm preset palette),
+  and delete them from the sidebar. Every account starts with four seeded
+  defaults; deleting a category reassigns its notes to the default one. The
+  sidebar lists categories with live counts and filtering happens client-side.
 - Masonry grid (CSS multi-columns), friendly dates ("today", "yesterday",
   "July 16"), and `- ` lines rendered as bullet lists.
-- Streamlined editor: no save button — closing the editor saves; new notes are
-  only created if you actually wrote something; the card recolors instantly when
-  you switch category.
+- Autosaving editor: no save button — edits persist automatically (debounced),
+  with a "Saving…" → "Last Edited: …" meta line; new notes are only created once
+  you actually write something; closing flushes any pending save; the card
+  recolors instantly when you switch category.
 - Keyboard-accessible controls (real buttons, focusable cards).
 
 ## Running it
@@ -51,9 +53,11 @@ Vitest). Also `npm run lint` and `npm run build`.
 - **Ownership by queryset**: notes are filtered to `request.user` at the
   queryset level, so foreign notes are indistinguishable from missing ones
   (404, never 403).
-- **Categories as backend choices** rather than a table: the design fixes
-  exactly four categories with hard-coded colors, so a Category model would be
-  speculative complexity.
+- **Categories as an owned model**, seeded per user: a new account gets the four
+  design categories (one flagged the default) via a `post_save` signal. Notes FK
+  to a category and the API denormalizes `category_name`/`category_color` onto the
+  note payload so the grid renders without a second lookup. Deleting a category
+  reassigns its notes to the default (the default itself can't be deleted).
 - **Client-side filtering** (fetch once, filter in memory) for an instant feel
   at this data size; the API still supports `?category=` for completeness.
 - **CSS Modules + design-token custom properties**, no UI library: the look

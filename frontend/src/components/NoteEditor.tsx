@@ -1,88 +1,172 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
 import { getToken } from "@/lib/auth";
-import { CATEGORIES, colorOf, fillOf, DEFAULT_CATEGORY, type CategoryName } from "@/lib/categories";
+import { DEFAULT_CATEGORY_COLOR, fillFromColor } from "@/lib/categories";
 import { friendlyDate, friendlyTime } from "@/lib/dates";
-import type { Note } from "@/lib/types";
+import type { Category, Note } from "@/lib/types";
 import CategoryDot from "./CategoryDot";
-import { ChevronDownIcon, CloseIcon, TrashIcon } from "./icons";
+import CategoryDialog from "./CategoryDialog";
+import { ChevronDownIcon, CloseIcon, PlusIcon, TrashIcon } from "./icons";
 import styles from "./NoteEditor.module.css";
+
+const AUTOSAVE_DELAY = 700;
 
 export default function NoteEditor({ noteId }: { noteId?: string }) {
   const router = useRouter();
-  const isNew = noteId === undefined;
   const [note, setNote] = useState<Note | null>(null);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-  const [category, setCategory] = useState<CategoryName>(DEFAULT_CATEGORY);
+  const [category, setCategory] = useState(0);
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [ready, setReady] = useState(isNew);
-  const [busy, setBusy] = useState(false);
+  const [newCatOpen, setNewCatOpen] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  // The save loop runs outside render, so it reads the latest values through refs.
+  const noteRef = useRef<Note | null>(null);
+  const savedRef = useRef<{ title: string; body: string; category: number } | null>(null);
+  const valuesRef = useRef({ title, body, category });
+  valuesRef.current = { title, body, category };
+  const loopRef = useRef<Promise<void> | null>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => () => void (mountedRef.current = false), []);
 
   useEffect(() => {
     if (!getToken()) {
       router.replace("/");
       return;
     }
-    if (noteId === undefined) return;
-    api
-      .getNote(noteId)
-      .then((n) => {
-        setNote(n);
-        setTitle(n.title);
-        setBody(n.body);
-        setCategory(n.category);
+    let cancelled = false;
+    (async () => {
+      try {
+        const cats = await api.listCategories();
+        if (cancelled) return;
+        setCategories(cats);
+        if (noteId === undefined) {
+          const def = cats.find((c) => c.is_default) ?? cats[0];
+          setCategory(def ? def.id : 0);
+        } else {
+          const n = await api.getNote(noteId);
+          if (cancelled) return;
+          setNote(n);
+          noteRef.current = n;
+          savedRef.current = { title: n.title, body: n.body, category: n.category };
+          setTitle(n.title);
+          setBody(n.body);
+          setCategory(n.category);
+        }
         setReady(true);
-      })
-      .catch(() => router.replace("/notes"));
+      } catch {
+        if (!cancelled) router.replace("/notes");
+      }
+    })();
+    return () => void (cancelled = true);
   }, [noteId, router]);
 
-  // X saves and closes; new notes are only created when title or body is non-blank.
-  async function closeEditor() {
-    if (busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      if (isNew) {
-        if (title.trim() || body.trim()) {
-          await api.createNote({ title: title.trim() ? title : "Untitled", body, category });
-        }
-      } else {
-        await api.updateNote(noteId, { title, body, category });
-      }
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not save your note. Try again.");
-      setBusy(false);
-      return;
+  const isDirty = useCallback(() => {
+    const { title: t, body: b, category: c } = valuesRef.current;
+    const saved = savedRef.current;
+    if (noteRef.current === null) return Boolean(t.trim() || b.trim());
+    return !saved || saved.title !== t || saved.body !== b || saved.category !== c;
+  }, []);
+
+  const saveOnce = useCallback(async (): Promise<boolean> => {
+    const { title: t, body: b, category: c } = valuesRef.current;
+    const current = noteRef.current;
+    if (mountedRef.current) {
+      setSaving(true);
+      setError("");
     }
+    try {
+      const saved =
+        current === null
+          ? await api.createNote({ title: t, body: b, category: c })
+          : await api.updateNote(current.id, { title: t, body: b, category: c });
+      noteRef.current = saved;
+      savedRef.current = { title: saved.title, body: saved.body, category: saved.category };
+      if (mountedRef.current) setNote(saved);
+      return true;
+    } catch (err) {
+      if (mountedRef.current) {
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : "Couldn't save your note. We'll keep trying as you type.",
+        );
+      }
+      return false;
+    } finally {
+      if (mountedRef.current) setSaving(false);
+    }
+  }, []);
+
+  // Coalesces overlapping saves into one loop that drains every edit made while it runs.
+  const flushSave = useCallback((): Promise<void> => {
+    if (loopRef.current) return loopRef.current;
+    const loop = (async () => {
+      while (isDirty()) {
+        const ok = await saveOnce();
+        if (!ok) break; // stop until the next edit; keeps a failing request from spinning
+      }
+    })();
+    loopRef.current = loop;
+    void loop.finally(() => {
+      if (loopRef.current === loop) loopRef.current = null;
+    });
+    return loop;
+  }, [isDirty, saveOnce]);
+
+  // Debounced autosave: fires once typing/category changes settle.
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setTimeout(() => void flushSave(), AUTOSAVE_DELAY);
+    return () => clearTimeout(timer);
+  }, [title, body, category, ready, flushSave]);
+
+  async function close() {
+    await flushSave();
+    if (isDirty()) return; // a save failed; stay open with the error shown
     router.push("/notes");
   }
 
   async function deleteNote() {
-    if (busy || noteId === undefined) return;
-    setBusy(true);
+    const id = noteRef.current?.id ?? noteId;
+    if (id === undefined) {
+      router.push("/notes");
+      return;
+    }
     setError("");
     try {
-      await api.deleteNote(noteId);
+      await api.deleteNote(id);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not delete your note. Try again.");
-      setBusy(false);
+      setError(err instanceof ApiError ? err.message : "Couldn't delete your note. Try again.");
       return;
     }
     router.push("/notes");
   }
 
+  async function createCategory(name: string, color: string) {
+    const created = await api.createCategory({ name, color });
+    setCategories((prev) => [...prev, created]);
+    setCategory(created.id);
+  }
+
   if (!ready) return <div className={styles.page} />;
 
-  const metaText = isNew
-    ? "New Note"
-    : note
-      ? `Last Edited: ${friendlyDate(note.updated_at)} at ${friendlyTime(note.updated_at)}`
-      : "";
+  const current = categories.find((c) => c.id === category);
+  const color = current?.color ?? DEFAULT_CATEGORY_COLOR;
+  const persisted = note !== null;
+
+  let metaText: string;
+  if (saving) metaText = "Saving…";
+  else if (note)
+    metaText = `Last Edited: ${friendlyDate(note.updated_at)} at ${friendlyTime(note.updated_at)}`;
+  else metaText = "New Note";
 
   return (
     <div className={styles.page}>
@@ -95,20 +179,20 @@ export default function NoteEditor({ noteId }: { noteId?: string }) {
             aria-haspopup="menu"
             aria-expanded={dropdownOpen}
           >
-            <CategoryDot color={colorOf(category)} />
-            <span className={styles.dropdownLabel}>{category}</span>
+            <CategoryDot color={color} />
+            <span className={styles.dropdownLabel}>{current?.name ?? "Category"}</span>
             <ChevronDownIcon />
           </button>
           {dropdownOpen && (
             <div className={styles.menu} role="menu">
-              {CATEGORIES.map((cat) => (
+              {categories.map((cat) => (
                 <button
                   type="button"
                   role="menuitem"
-                  key={cat.name}
+                  key={cat.id}
                   className={styles.menuRow}
                   onClick={() => {
-                    setCategory(cat.name);
+                    setCategory(cat.id);
                     setDropdownOpen(false);
                   }}
                 >
@@ -116,16 +200,27 @@ export default function NoteEditor({ noteId }: { noteId?: string }) {
                   <span className={styles.menuName}>{cat.name}</span>
                 </button>
               ))}
+              <button
+                type="button"
+                className={styles.newCatRow}
+                onClick={() => {
+                  setDropdownOpen(false);
+                  setNewCatOpen(true);
+                }}
+              >
+                <PlusIcon />
+                <span className={styles.menuName}>New category</span>
+              </button>
             </div>
           )}
         </div>
         <div className={styles.actions}>
-          {!isNew && (
+          {persisted && (
             <button className={styles.iconButton} onClick={deleteNote} aria-label="Delete note">
               <TrashIcon />
             </button>
           )}
-          <button className={styles.iconButton} onClick={closeEditor} aria-label="Save and close">
+          <button className={styles.iconButton} onClick={close} aria-label="Close">
             <CloseIcon />
           </button>
         </div>
@@ -133,12 +228,16 @@ export default function NoteEditor({ noteId }: { noteId?: string }) {
       <div
         className={styles.card}
         style={{
-          background: fillOf(category),
-          boxShadow: `inset 0 0 0 3px ${colorOf(category)}, 1px 1px 2px 0 rgba(0,0,0,0.25)`,
+          background: fillFromColor(color),
+          boxShadow: `inset 0 0 0 3px ${color}, 1px 1px 2px 0 rgba(0,0,0,0.25)`,
         }}
       >
         <span className={styles.metaLine}>
-          {error ? <span className={styles.error}>{error}</span> : metaText}
+          {error ? (
+            <span className={styles.error}>{error}</span>
+          ) : (
+            <span className={saving ? styles.saving : undefined}>{metaText}</span>
+          )}
         </span>
         <input
           value={title}
@@ -154,6 +253,14 @@ export default function NoteEditor({ noteId }: { noteId?: string }) {
           className={styles.bodyInput}
         />
       </div>
+      {newCatOpen && (
+        <CategoryDialog
+          title="New category"
+          submitLabel="Create"
+          onSubmit={createCategory}
+          onClose={() => setNewCatOpen(false)}
+        />
+      )}
     </div>
   );
 }

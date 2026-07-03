@@ -1,5 +1,12 @@
 import { clearToken, getToken } from "./auth";
-import type { AuthResponse, Note, NoteInput, User } from "./types";
+import type {
+  AuthResponse,
+  Category,
+  CategoryInput,
+  Note,
+  NoteInput,
+  User,
+} from "./types";
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -71,4 +78,11 @@ export const api = {
   updateNote: (id: number | string, input: NoteInput) =>
     request<Note>(`/notes/${id}/`, { method: "PATCH", body: input }),
   deleteNote: (id: number | string) => request<void>(`/notes/${id}/`, { method: "DELETE" }),
+  listCategories: () => request<Category[]>("/categories/"),
+  createCategory: (input: CategoryInput) =>
+    request<Category>("/categories/", { method: "POST", body: input }),
+  updateCategory: (id: number | string, input: Partial<CategoryInput>) =>
+    request<Category>(`/categories/${id}/`, { method: "PATCH", body: input }),
+  deleteCategory: (id: number | string) =>
+    request<void>(`/categories/${id}/`, { method: "DELETE" }),
 };

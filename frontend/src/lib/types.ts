@@ -1,10 +1,17 @@
-import type { CategoryName } from "./categories";
+export interface Category {
+  id: number;
+  name: string;
+  color: string;
+  is_default: boolean;
+}
 
 export interface Note {
   id: number;
   title: string;
   body: string;
-  category: CategoryName;
+  category: number;
+  category_name: string;
+  category_color: string;
   created_at: string;
   updated_at: string;
 }
@@ -22,5 +29,10 @@ export interface AuthResponse {
 export interface NoteInput {
   title?: string;
   body?: string;
-  category?: CategoryName;
+  category?: number;
+}
+
+export interface CategoryInput {
+  name: string;
+  color: string;
 }

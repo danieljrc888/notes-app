@@ -1,9 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import NoteEditor from "./NoteEditor";
 import { ApiError } from "@/lib/api";
-import type { Note } from "@/lib/types";
+import type { Category, Note } from "@/lib/types";
+
+const AUTOSAVE_DELAY = 700;
 
 const push = vi.fn();
 const router = { push, replace: vi.fn() };
@@ -20,10 +23,12 @@ vi.mock("@/lib/api", async (importOriginal) => {
   return {
     ...mod,
     api: {
+      listCategories: vi.fn(),
       getNote: vi.fn(),
       createNote: vi.fn(),
       updateNote: vi.fn(),
       deleteNote: vi.fn(),
+      createCategory: vi.fn(),
     },
   };
 });
@@ -31,69 +36,120 @@ vi.mock("@/lib/api", async (importOriginal) => {
 const { api } = await import("@/lib/api");
 const mocked = vi.mocked(api);
 
+const categories: Category[] = [
+  { id: 1, name: "Random Thoughts", color: "rgb(239,156,102)", is_default: true },
+  { id: 2, name: "School", color: "rgb(252,220,148)", is_default: false },
+  { id: 4, name: "Drama", color: "rgb(200,207,160)", is_default: false },
+];
+
 const note: Note = {
   id: 7,
   title: "Grocery List",
   body: "- Milk",
-  category: "School",
+  category: 2,
+  category_name: "School",
+  category_color: "rgb(252,220,148)",
   created_at: "2026-07-01T10:00:00Z",
   updated_at: "2026-07-01T12:00:00Z",
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocked.listCategories.mockResolvedValue(categories);
+  // Echo the input back so the persisted snapshot matches the editor and the save loop settles.
+  mocked.createNote.mockImplementation(async (input) => ({ ...note, id: 7, ...input }));
+  mocked.updateNote.mockImplementation(async (_id, input) => ({ ...note, ...input }));
+  mocked.deleteNote.mockResolvedValue(undefined);
 });
 
-describe("NoteEditor (new note)", () => {
-  it("closes without creating when title and body are blank", async () => {
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("NoteEditor autosave", () => {
+  it("creates the note once typing settles, without navigating away", async () => {
+    vi.useFakeTimers();
+    render(<NoteEditor />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0); // resolve the categories fetch
+    });
+    fireEvent.change(screen.getByPlaceholderText("Note Title"), { target: { value: "Plans" } });
+    expect(mocked.createNote).not.toHaveBeenCalled(); // still inside the debounce window
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY);
+    });
+
+    expect(mocked.createNote).toHaveBeenCalledWith({ title: "Plans", body: "", category: 1 });
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("does not create a note when only the category is changed", async () => {
+    vi.useFakeTimers();
+    render(<NoteEditor />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Random Thoughts/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Drama/ }));
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY);
+    });
+
+    expect(mocked.createNote).not.toHaveBeenCalled();
+  });
+});
+
+describe("NoteEditor close (flush + leave)", () => {
+  it("leaves without creating when title and body stay blank", async () => {
     const user = userEvent.setup();
     render(<NoteEditor />);
-    await user.click(screen.getByRole("button", { name: "Save and close" }));
+    await user.click(await screen.findByRole("button", { name: "Close" }));
     expect(mocked.createNote).not.toHaveBeenCalled();
     await waitFor(() => expect(push).toHaveBeenCalledWith("/notes"));
   });
 
-  it("creates with 'Untitled' fallback when only the body is filled", async () => {
+  it("flushes a body-only note (default category) on close", async () => {
     const user = userEvent.setup();
-    mocked.createNote.mockResolvedValue(note);
     render(<NoteEditor />);
+    await screen.findByPlaceholderText("Pour your heart out...");
     await user.type(screen.getByPlaceholderText("Pour your heart out..."), "just a thought");
-    await user.click(screen.getByRole("button", { name: "Save and close" }));
+    await user.click(screen.getByRole("button", { name: "Close" }));
     await waitFor(() =>
       expect(mocked.createNote).toHaveBeenCalledWith({
-        title: "Untitled",
+        title: "",
         body: "just a thought",
-        category: "Random Thoughts",
+        category: 1,
       }),
     );
     expect(push).toHaveBeenCalledWith("/notes");
   });
 
-  it("creates with the chosen category from the dropdown", async () => {
+  it("flushes the chosen category on close", async () => {
     const user = userEvent.setup();
-    mocked.createNote.mockResolvedValue(note);
     render(<NoteEditor />);
-    await user.type(screen.getByPlaceholderText("Note Title"), "Plans");
+    await user.type(await screen.findByPlaceholderText("Note Title"), "Plans");
     await user.click(screen.getByRole("button", { name: /Random Thoughts/ }));
     await user.click(screen.getByRole("menuitem", { name: /Drama/ }));
-    await user.click(screen.getByRole("button", { name: "Save and close" }));
+    await user.click(screen.getByRole("button", { name: "Close" }));
     await waitFor(() =>
       expect(mocked.createNote).toHaveBeenCalledWith({
         title: "Plans",
         body: "",
-        category: "Drama",
+        category: 4,
       }),
     );
   });
 
-  it("stays in the editor and shows the error when saving fails", async () => {
+  it("stays in the editor and shows the error when a save fails", async () => {
     const user = userEvent.setup();
     mocked.createNote.mockRejectedValue(
       new ApiError(400, { title: ["Ensure this field has no more than 255 characters."] }),
     );
     render(<NoteEditor />);
-    await user.type(screen.getByPlaceholderText("Note Title"), "Doomed");
-    await user.click(screen.getByRole("button", { name: "Save and close" }));
+    await user.type(await screen.findByPlaceholderText("Note Title"), "Doomed");
+    await user.click(screen.getByRole("button", { name: "Close" }));
     expect(
       await screen.findByText("Ensure this field has no more than 255 characters."),
     ).toBeInTheDocument();
@@ -103,10 +159,9 @@ describe("NoteEditor (new note)", () => {
 });
 
 describe("NoteEditor (existing note)", () => {
-  it("loads the note and saves edits on close", async () => {
+  it("loads the note and flushes edits on close", async () => {
     const user = userEvent.setup();
     mocked.getNote.mockResolvedValue(note);
-    mocked.updateNote.mockResolvedValue(note);
     render(<NoteEditor noteId="7" />);
 
     const title = await screen.findByDisplayValue("Grocery List");
@@ -114,12 +169,12 @@ describe("NoteEditor (existing note)", () => {
 
     await user.clear(title);
     await user.type(title, "Grocery List v2");
-    await user.click(screen.getByRole("button", { name: "Save and close" }));
+    await user.click(screen.getByRole("button", { name: "Close" }));
     await waitFor(() =>
-      expect(mocked.updateNote).toHaveBeenCalledWith("7", {
+      expect(mocked.updateNote).toHaveBeenCalledWith(7, {
         title: "Grocery List v2",
         body: "- Milk",
-        category: "School",
+        category: 2,
       }),
     );
     expect(push).toHaveBeenCalledWith("/notes");
@@ -128,12 +183,11 @@ describe("NoteEditor (existing note)", () => {
   it("deletes the note via the trash button", async () => {
     const user = userEvent.setup();
     mocked.getNote.mockResolvedValue(note);
-    mocked.deleteNote.mockResolvedValue(undefined);
     render(<NoteEditor noteId="7" />);
 
     await screen.findByDisplayValue("Grocery List");
     await user.click(screen.getByRole("button", { name: "Delete note" }));
-    await waitFor(() => expect(mocked.deleteNote).toHaveBeenCalledWith("7"));
+    await waitFor(() => expect(mocked.deleteNote).toHaveBeenCalledWith(7));
     expect(mocked.updateNote).not.toHaveBeenCalled();
     expect(push).toHaveBeenCalledWith("/notes");
   });

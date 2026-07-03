@@ -70,6 +70,26 @@
   background: var(--hover-tint);
 }
 
+.newCatRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-top: 1px solid rgba(149, 113, 57, 0.25);
+  margin-top: 4px;
+  font-family: inherit;
+  text-align: left;
+}
+
+.newCatRow:hover {
+  background: var(--hover-tint);
+}
+
 .menuName {
   font-size: 12px;
   color: #000;
@@ -120,6 +140,10 @@
 
 .error {
   color: rgb(196, 77, 58);
+}
+
+.saving {
+  opacity: 0.55;
 }
 
 .titleInput {

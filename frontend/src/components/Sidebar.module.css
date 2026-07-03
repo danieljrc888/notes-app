@@ -7,9 +7,10 @@
 }
 
 .row,
-.catRow {
+.newRow {
   display: flex;
   align-items: center;
+  gap: 8px;
   padding: 10px 16px;
   cursor: pointer;
   border-radius: 8px;
@@ -19,14 +20,41 @@
   text-align: left;
 }
 
-.catRow {
-  flex-direction: row;
-  gap: 8px;
+.row:hover,
+.newRow:hover {
+  background: var(--hover-tint-soft);
 }
 
-.row:hover,
+.newRow {
+  margin-top: 6px;
+  opacity: 0.85;
+}
+
+.catRow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 8px;
+}
+
 .catRow:hover {
   background: var(--hover-tint-soft);
+}
+
+.filterButton {
+  flex-grow: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  padding: 0;
+  font-family: inherit;
+  text-align: left;
 }
 
 .name,
@@ -35,6 +63,9 @@
   font-size: 12px;
   font-weight: 400;
   color: #000;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .nameActive {
@@ -45,4 +76,36 @@
   font-size: 12px;
   font-weight: 400;
   color: #000;
+}
+
+.catRow:hover .count {
+  opacity: 0;
+}
+
+.rowActions {
+  position: absolute;
+  right: 12px;
+  display: none;
+  gap: 4px;
+}
+
+.catRow:hover .rowActions {
+  display: flex;
+}
+
+.actionButton {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.actionButton:hover {
+  background: var(--hover-tint);
 }

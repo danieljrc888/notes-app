@@ -40,7 +40,9 @@ Note object:
   "id": 7,
   "title": "Grocery List",
   "body": "- Milk\n- Eggs",
-  "category": "Random Thoughts",
+  "category": 1,
+  "category_name": "Random Thoughts",
+  "category_color": "rgb(239,156,102)",
   "created_at": "2026-07-02T10:00:00Z",
   "updated_at": "2026-07-02T10:05:00Z"
 }
@@ -48,22 +50,48 @@ Note object:
 
 - `title`: string, may be blank, max 255.
 - `body`: string, may be blank.
-- `category`: one of exactly `"Random Thoughts" | "School" | "Personal" | "Drama"`.
-  Invalid values → 400.
+- `category`: id of one of the current user's categories (writable). A category
+  id that isn't yours → 400. Defaults to the user's default category if omitted.
+- `category_name`, `category_color`: read-only, denormalized from the linked
+  category so the client can render without a second lookup.
 
 ### GET /api/notes/
 List the current user's notes, newest first (`-created_at`). No pagination.
-Optional filter: `?category=School` (exact match).
+Optional filter: `?category=<id>`.
 - 200: `[Note, ...]`
 
 ### POST /api/notes/
-- Request: `{"title": "...", "body": "...", "category": "School"}` (all optional
-  except category defaults to "Random Thoughts" if omitted)
+- Request: `{"title": "...", "body": "...", "category": <id>}` (all optional;
+  category falls back to the user's default category if omitted)
 - 201: Note
 
 ### GET /api/notes/{id}/ → 200: Note
 ### PATCH /api/notes/{id}/ → 200: Note (partial update)
 ### DELETE /api/notes/{id}/ → 204
+
+## Categories
+
+All endpoints require auth and are owner-scoped (another user's category → 404).
+Every new account is seeded with four categories — **Random Thoughts** (the
+default), **School**, **Personal**, **Drama** — matching the design.
+
+Category object:
+```json
+{ "id": 1, "name": "Random Thoughts", "color": "rgb(239,156,102)", "is_default": true }
+```
+
+- `name`: 1–50 chars, unique per user (case-insensitive).
+- `color`: `#rrggbb` or `rgb(r,g,b)`.
+- `is_default`: read-only. Exactly one category per user is the default.
+
+### GET /api/categories/ → 200: `[Category, ...]` (oldest first)
+### POST /api/categories/
+- Request: `{"name": "Work", "color": "rgb(130,160,200)"}`
+- 201: Category. 400 on duplicate name, blank name, or malformed color.
+### PATCH /api/categories/{id}/ → 200: Category (rename / recolor)
+### DELETE /api/categories/{id}/
+- 204. The category's notes are reassigned to the user's default category.
+- 400 if it is the default category (`{"detail": "You can't delete your default category."}`).
 
 ## CORS
 `http://localhost:3000` is allowed (django-cors-headers).

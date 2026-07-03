@@ -49,6 +49,20 @@ export function TrashIcon() {
   );
 }
 
+export function PencilIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+      <path
+        d="M11.5 2.5l2 2L6 12l-2.5.5L4 10l7.5-7.5Z"
+        stroke={ACCENT}
+        strokeWidth="1.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export function CloseIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none">

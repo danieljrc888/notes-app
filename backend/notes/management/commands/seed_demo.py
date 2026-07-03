@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
-from notes.models import Note
+from notes.models import Note, seed_default_categories
 
 DEMO_EMAIL = "demo@example.com"
 DEMO_PASSWORD = "notes-demo-123"
@@ -81,10 +81,16 @@ class Command(BaseCommand):
         user.set_password(DEMO_PASSWORD)
         user.save()
 
+        seed_default_categories(user)
+        categories = {c.name: c for c in user.categories.all()}
+
         now = timezone.now()
         for category, days_ago, title, body in SEED_NOTES:
             note, _ = Note.objects.get_or_create(
-                owner=user, title=title, category=category, defaults={"body": body}
+                owner=user,
+                title=title,
+                category=categories[category],
+                defaults={"body": body},
             )
             # update() bypasses auto_now_add so created_at matches the story
             Note.objects.filter(pk=note.pk).update(

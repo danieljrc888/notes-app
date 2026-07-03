@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { clearToken, getToken } from "@/lib/auth";
 import { filterNotes, type Filter } from "@/lib/filtering";
-import type { Note } from "@/lib/types";
+import type { Category, Note } from "@/lib/types";
 import NoteCard from "@/components/NoteCard";
 import Sidebar from "@/components/Sidebar";
 import { PlusIcon } from "@/components/icons";
@@ -15,17 +15,21 @@ import styles from "./page.module.css";
 export default function NotesPage() {
   const router = useRouter();
   const [notes, setNotes] = useState<Note[] | null>(null);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [filter, setFilter] = useState<Filter>("All");
+
+  async function reload() {
+    const [n, c] = await Promise.all([api.listNotes(), api.listCategories()]);
+    setNotes(n);
+    setCategories(c);
+  }
 
   useEffect(() => {
     if (!getToken()) {
       router.replace("/");
       return;
     }
-    api
-      .listNotes()
-      .then(setNotes)
-      .catch(() => setNotes([]));
+    reload().catch(() => setNotes([]));
   }, [router]);
 
   async function logout() {
@@ -36,6 +40,26 @@ export default function NotesPage() {
     }
     clearToken();
     router.replace("/");
+  }
+
+  async function createCategory(name: string, color: string) {
+    await api.createCategory({ name, color });
+    await reload();
+  }
+
+  async function updateCategory(id: number, name: string, color: string) {
+    await api.updateCategory(id, { name, color });
+    await reload();
+  }
+
+  async function deleteCategory(id: number) {
+    try {
+      await api.deleteCategory(id);
+      if (filter === id) setFilter("All");
+      await reload();
+    } catch {
+      // leave the category in place if the delete fails
+    }
   }
 
   const visible = notes ? filterNotes(notes, filter) : [];
@@ -52,7 +76,15 @@ export default function NotesPage() {
         </button>
       </div>
       <div className={styles.body}>
-        <Sidebar notes={notes ?? []} filter={filter} onFilterChange={setFilter} />
+        <Sidebar
+          categories={categories}
+          notes={notes ?? []}
+          filter={filter}
+          onFilterChange={setFilter}
+          onCreate={createCategory}
+          onUpdate={updateCategory}
+          onDelete={deleteCategory}
+        />
         <div className={styles.gridArea}>
           {notes !== null && visible.length === 0 && (
             <div className={styles.empty}>
