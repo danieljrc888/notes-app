@@ -43,6 +43,7 @@ Note object:
   "category": 1,
   "category_name": "Random Thoughts",
   "category_color": "rgb(239,156,102)",
+  "position": 0,
   "created_at": "2026-07-02T10:00:00Z",
   "updated_at": "2026-07-02T10:05:00Z"
 }
@@ -54,10 +55,13 @@ Note object:
   id that isn't yours → 400. Defaults to the user's default category if omitted.
 - `category_name`, `category_color`: read-only, denormalized from the linked
   category so the client can render without a second lookup.
+- `position`: read-only integer, the manual drag order (lower comes first).
+  Set via the reorder endpoint; new notes are placed on top.
 
 ### GET /api/notes/
-List the current user's notes, newest first (`-created_at`). No pagination.
-Optional filter: `?category=<id>`.
+List the current user's notes in manual order (`position`, then `-created_at`).
+New notes appear first until reordered. No pagination. Optional filter:
+`?category=<id>`.
 - 200: `[Note, ...]`
 
 ### POST /api/notes/
@@ -67,7 +71,15 @@ Optional filter: `?category=<id>`.
 
 ### GET /api/notes/{id}/ → 200: Note
 ### PATCH /api/notes/{id}/ → 200: Note (partial update)
+Also used to move a note to another category: `{"category": <id>}`.
 ### DELETE /api/notes/{id}/ → 204
+
+### POST /api/notes/reorder/
+Persist a new manual order. Send the full list of note ids in the desired order;
+positions are reassigned `0..n`. Ids that aren't yours are ignored; owned ids the
+client omits are appended after the listed ones.
+- Request: `{"order": [7, 3, 1, ...]}`
+- 204 No Content. 400 if `order` is not a list.
 
 ## Categories
 
