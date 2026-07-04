@@ -16,6 +16,8 @@ interface Props {
   onCreate: (name: string, color: string) => Promise<void>;
   onUpdate: (id: number, name: string, color: string) => Promise<void>;
   onDelete: (id: number) => Promise<void>;
+  dragActive?: boolean;
+  onDropNote?: (categoryId: number) => void;
 }
 
 type Dialog = { mode: "new" } | { mode: "edit"; category: Category };
@@ -28,25 +30,57 @@ export default function Sidebar({
   onCreate,
   onUpdate,
   onDelete,
+  dragActive = false,
+  onDropNote,
 }: Props) {
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [dropCat, setDropCat] = useState<number | null>(null);
 
   return (
-    <div className={styles.sidebar}>
+    <div className={styles.sidebar} data-sidebar>
       <button type="button" className={styles.row} onClick={() => onFilterChange("All")}>
         <span className={filter === "All" ? styles.nameActive : styles.name}>All Categories</span>
       </button>
 
       {sidebarCategories(categories, notes).map((cat) => (
-        <div key={cat.id} className={styles.catRow}>
+        <div
+          key={cat.id}
+          className={[
+            styles.catRow,
+            dragActive && styles.droppable,
+            dropCat === cat.id && styles.dropActive,
+          ]
+            .filter(Boolean)
+            .join(" ")}
+          onDragOver={
+            onDropNote
+              ? (e) => {
+                  e.preventDefault();
+                  if (dropCat !== cat.id) setDropCat(cat.id);
+                }
+              : undefined
+          }
+          onDragLeave={() => setDropCat((prev) => (prev === cat.id ? null : prev))}
+          onDrop={
+            onDropNote
+              ? (e) => {
+                  e.preventDefault();
+                  setDropCat(null);
+                  onDropNote(cat.id);
+                }
+              : undefined
+          }
+        >
           <button
             type="button"
             className={styles.filterButton}
+            aria-label={`Filter by ${cat.name}`}
             onClick={() => onFilterChange(cat.id)}
-          >
+          />
+          <div className={styles.rowContent}>
             <CategoryDot color={cat.color} />
             <span className={filter === cat.id ? styles.nameActive : styles.name}>{cat.name}</span>
-          </button>
+          </div>
           <span className={styles.count}>{cat.count}</span>
           <div className={styles.rowActions}>
             <button

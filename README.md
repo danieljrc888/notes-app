@@ -13,6 +13,10 @@ A cozy little notes app — Django REST backend, Next.js frontend.
   sidebar lists categories with live counts and filtering happens client-side.
 - Masonry grid (CSS multi-columns), friendly dates ("today", "yesterday",
   "July 16"), and `- ` lines rendered as bullet lists.
+- Drag-and-drop: reorder notes on the grid — the other cards reflow live to
+  preview where the note will land (persisted) — or drop a note onto a sidebar
+  category to move it there. A custom drag preview follows the cursor and shrinks
+  as it nears the categories.
 - Autosaving editor: no save button — edits persist automatically (debounced),
   with a "Saving…" → "Last Edited: …" meta line; new notes are only created once
   you actually write something; closing flushes any pending save; the card
@@ -60,6 +64,12 @@ Vitest). Also `npm run lint` and `npm run build`.
   reassigns its notes to the default (the default itself can't be deleted).
 - **Client-side filtering** (fetch once, filter in memory) for an instant feel
   at this data size; the API still supports `?category=` for completeness.
+- **Manual order via a `position` field**, persisted through a single
+  `POST /notes/reorder/` that takes the full id order. All drag-and-drop is
+  native HTML5 (no DnD library): the live reorder preview reflows with a
+  hand-rolled FLIP transition, and the shrinking drag chip replaces the native
+  drag image. Drops onto a category reuse the existing `PATCH`; both apply
+  optimistically and reconcile with the server on failure.
 - **CSS Modules + design-token custom properties**, no UI library: the look
   (inset ring borders, category fills, multi-column masonry) is specific enough
   that a component library would fight it.

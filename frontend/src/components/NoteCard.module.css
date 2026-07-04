@@ -10,6 +10,7 @@
 }
 
 .card {
+  position: relative;
   break-inside: avoid;
   -webkit-column-break-inside: avoid;
   margin-bottom: 16px;
@@ -24,6 +25,11 @@
 
 .card:hover {
   filter: brightness(1.03);
+}
+
+.dragging {
+  opacity: 0.4;
+  animation: none;
 }
 
 .meta {

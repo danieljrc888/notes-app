@@ -49,6 +49,7 @@ const note: Note = {
   category: 2,
   category_name: "School",
   category_color: "rgb(252,220,148)",
+  position: 0,
   created_at: "2026-07-01T10:00:00Z",
   updated_at: "2026-07-01T12:00:00Z",
 };
