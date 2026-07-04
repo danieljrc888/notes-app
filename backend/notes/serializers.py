@@ -34,6 +34,16 @@ class CategorySerializer(serializers.ModelSerializer):
 
 
 class NoteSerializer(serializers.ModelSerializer):
+    # Preserve the user's text exactly. DRF trims leading/trailing whitespace by
+    # default, so a note ending in a space or newline would come back changed —
+    # and the editor's autosave, seeing the echo differ from what's on screen,
+    # would resave forever. Keep whitespace intact so a save round-trips cleanly.
+    title = serializers.CharField(
+        max_length=255, required=False, allow_blank=True, trim_whitespace=False
+    )
+    body = serializers.CharField(
+        required=False, allow_blank=True, trim_whitespace=False
+    )
     category = serializers.PrimaryKeyRelatedField(
         queryset=Category.objects.none(), required=False
     )

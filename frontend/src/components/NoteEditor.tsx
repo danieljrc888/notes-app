@@ -9,6 +9,7 @@ import { friendlyDate, friendlyTime } from "@/lib/dates";
 import type { Category, Note } from "@/lib/types";
 import CategoryDot from "./CategoryDot";
 import CategoryDialog from "./CategoryDialog";
+import ConfirmDialog from "./ConfirmDialog";
 import { ChevronDownIcon, CloseIcon, PlusIcon, TrashIcon } from "./icons";
 import styles from "./NoteEditor.module.css";
 
@@ -23,12 +24,17 @@ export default function NoteEditor({ noteId }: { noteId?: string }) {
   const [category, setCategory] = useState(0);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [newCatOpen, setNewCatOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   // The save loop runs outside render, so it reads the latest values through refs.
   const noteRef = useRef<Note | null>(null);
+  // What we last sent to the server — NOT the echoed response. The server may
+  // normalize a field (e.g. trim whitespace), so comparing the live form against
+  // the echo could report "dirty" forever and spin the save loop. Comparing
+  // against what we actually sent settles as soon as the user stops editing.
   const savedRef = useRef<{ title: string; body: string; category: number } | null>(null);
   const valuesRef = useRef({ title, body, category });
   valuesRef.current = { title, body, category };
@@ -88,7 +94,8 @@ export default function NoteEditor({ noteId }: { noteId?: string }) {
           ? await api.createNote({ title: t, body: b, category: c })
           : await api.updateNote(current.id, { title: t, body: b, category: c });
       noteRef.current = saved;
-      savedRef.current = { title: saved.title, body: saved.body, category: saved.category };
+      // Record what we sent, so a server-normalized echo can't keep isDirty() true.
+      savedRef.current = { title: t, body: b, category: c };
       if (mountedRef.current) setNote(saved);
       return true;
     } catch (err) {
@@ -162,8 +169,13 @@ export default function NoteEditor({ noteId }: { noteId?: string }) {
   const color = current?.color ?? DEFAULT_CATEGORY_COLOR;
   const persisted = note !== null;
 
+  // Show "Saving…" from the first unsaved keystroke through the actual request,
+  // not just the in-flight moment — otherwise a fast save flickers by unseen.
+  // isDirty() is already false for a pristine new note, so this stays "New Note".
+  const unsaved = saving || isDirty();
+
   let metaText: string;
-  if (saving) metaText = "Saving…";
+  if (unsaved) metaText = "Saving…";
   else if (note)
     metaText = `Last Edited: ${friendlyDate(note.updated_at)} at ${friendlyTime(note.updated_at)}`;
   else metaText = "New Note";
@@ -216,7 +228,11 @@ export default function NoteEditor({ noteId }: { noteId?: string }) {
         </div>
         <div className={styles.actions}>
           {persisted && (
-            <button className={styles.iconButton} onClick={deleteNote} aria-label="Delete note">
+            <button
+              className={styles.iconButton}
+              onClick={() => setConfirmDelete(true)}
+              aria-label="Delete note"
+            >
               <TrashIcon />
             </button>
           )}
@@ -236,7 +252,7 @@ export default function NoteEditor({ noteId }: { noteId?: string }) {
           {error ? (
             <span className={styles.error}>{error}</span>
           ) : (
-            <span className={saving ? styles.saving : undefined}>{metaText}</span>
+            <span className={unsaved ? styles.saving : undefined}>{metaText}</span>
           )}
         </span>
         <input
@@ -259,6 +275,18 @@ export default function NoteEditor({ noteId }: { noteId?: string }) {
           submitLabel="Create"
           onSubmit={createCategory}
           onClose={() => setNewCatOpen(false)}
+        />
+      )}
+      {confirmDelete && (
+        <ConfirmDialog
+          title="Delete this note?"
+          message="This can't be undone."
+          confirmLabel="Delete"
+          onConfirm={() => {
+            setConfirmDelete(false);
+            void deleteNote();
+          }}
+          onClose={() => setConfirmDelete(false)}
         />
       )}
     </div>
