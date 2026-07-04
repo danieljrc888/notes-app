@@ -20,7 +20,11 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  animation: ntPop 0.35s ease both;
+}
+
+/* One-shot entrance: removed on animationend so DOM reorders can't restart it over the FLIP transform. */
+.enter {
+  animation: ntPop 0.35s ease backwards;
 }
 
 .card:hover {

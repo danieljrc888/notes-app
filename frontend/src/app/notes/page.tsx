@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { clearToken, getToken } from "@/lib/auth";
 import { filterNotes, type Filter } from "@/lib/filtering";
-import { moveNote } from "@/lib/ordering";
+import { dropTarget, moveNote } from "@/lib/ordering";
 import type { Category, Note } from "@/lib/types";
 import NoteCard from "@/components/NoteCard";
 import Sidebar from "@/components/Sidebar";
@@ -21,6 +21,26 @@ function sameOrder(a: Note[], b: Note[]) {
   return a.every((note, i) => note.id === b[i].id);
 }
 
+interface LayoutBox {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  tx: number;
+  ty: number;
+}
+
+// Bounding box with any in-flight transform (FLIP/entrance) cancelled, so geometry
+// always reflects the card's settled layout position, never a mid-animation one.
+function layoutBox(el: HTMLElement): LayoutBox {
+  const r = el.getBoundingClientRect();
+  const t = getComputedStyle(el).transform;
+  const m = t && t !== "none" ? new DOMMatrixReadOnly(t) : null;
+  const tx = m ? m.m41 : 0;
+  const ty = m ? m.m42 : 0;
+  return { left: r.left - tx, right: r.right - tx, top: r.top - ty, bottom: r.bottom - ty, tx, ty };
+}
+
 export default function NotesPage() {
   const router = useRouter();
   const [notes, setNotes] = useState<Note[] | null>(null);
@@ -31,23 +51,27 @@ export default function NotesPage() {
   const [previewNotes, setPreviewNotes] = useState<Note[] | null>(null);
 
   const cardEls = useRef(new Map<number, HTMLElement>());
-  const prevRects = useRef(new Map<number, DOMRect>());
+  const prevRects = useRef(new Map<number, LayoutBox>());
+  // Last cursor Y and travel direction, used to pick the insertion edge.
+  const lastPointerY = useRef<number | null>(null);
+  const lastDir = useRef(0);
 
   // FLIP: when the order changes, animate each card from its old box to the new one.
   useIsoLayoutEffect(() => {
-    const next = new Map<number, DOMRect>();
-    cardEls.current.forEach((el, id) => next.set(id, el.getBoundingClientRect()));
+    const next = new Map<number, LayoutBox>();
+    cardEls.current.forEach((el, id) => next.set(id, layoutBox(el)));
     const prev = prevRects.current;
     const sameSet =
       next.size === prev.size && [...next.keys()].every((id) => prev.has(id));
     if (sameSet) {
-      next.forEach((rect, id) => {
+      next.forEach((box, id) => {
         const old = prev.get(id);
         const el = cardEls.current.get(id);
         if (!old || !el) return;
-        const dx = old.left - rect.left;
-        const dy = old.top - rect.top;
-        if (dx === 0 && dy === 0) return;
+        if (old.left === box.left && old.top === box.top) return;
+        // Offset by the in-flight transform so an interrupted FLIP continues from where it looks now.
+        const dx = old.left - box.left + box.tx;
+        const dy = old.top - box.top + box.ty;
         el.style.transition = "none";
         el.style.transform = `translate(${dx}px, ${dy}px)`;
         requestAnimationFrame(() => {
@@ -106,12 +130,36 @@ export default function NotesPage() {
   function endDrag() {
     setDraggingId(null);
     setPreviewNotes(null);
+    lastPointerY.current = null;
+    lastDir.current = 0;
   }
 
-  // Recompute the projected order from the committed notes as the cursor moves.
-  function dragOverCard(targetId: number, before: boolean) {
-    if (draggingId === null || draggingId === targetId || !notes) return;
-    const next = moveNote(notes, draggingId, targetId, before);
+  // Project the reordered grid from the pointer as it moves anywhere over the
+  // masonry. Targeting is pure geometry against the *other* cards, so the dragged
+  // card's own footprint never blocks a move (the old dead zone), and it's immune
+  // to which element the browser hit-tests mid-animation.
+  function dragOverGrid(e: React.DragEvent) {
+    if (draggingId === null || !notes) return;
+    e.preventDefault();
+    const y = e.clientY;
+    const prevY = lastPointerY.current;
+    if (prevY === null || Math.abs(y - prevY) > 4) {
+      if (prevY !== null) lastDir.current = y - prevY;
+      lastPointerY.current = y;
+    }
+    const base = previewNotes ?? notes;
+    const boxes = filterNotes(base, filter)
+      .filter((n) => n.id !== draggingId)
+      .map((n) => {
+        const el = cardEls.current.get(n.id);
+        if (!el) return null;
+        const b = layoutBox(el);
+        return { id: n.id, left: b.left, right: b.right, top: b.top, bottom: b.bottom };
+      })
+      .filter((b): b is NonNullable<typeof b> => b !== null);
+    const t = dropTarget(boxes, { x: e.clientX, y }, lastDir.current);
+    if (!t) return;
+    const next = moveNote(base, draggingId, t.targetId, t.before);
     setPreviewNotes((prev) => (prev && sameOrder(prev, next) ? prev : next));
   }
 
@@ -191,7 +239,7 @@ export default function NotesPage() {
             </div>
           )}
           {visible.length > 0 && (
-            <div className={styles.masonry}>
+            <div className={styles.masonry} onDragOver={dragOverGrid} onDrop={dropReorder}>
               {visible.map((note) => (
                 <NoteCard
                   key={note.id}
@@ -205,8 +253,6 @@ export default function NotesPage() {
                   }}
                   onDragStart={() => setDraggingId(note.id)}
                   onDragEnd={endDrag}
-                  onDragOverCard={(before) => dragOverCard(note.id, before)}
-                  onDropCard={dropReorder}
                 />
               ))}
             </div>

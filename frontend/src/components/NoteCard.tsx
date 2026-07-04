@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import type { Note } from "@/lib/types";
 import { fillFromColor } from "@/lib/categories";
 import { friendlyDate } from "@/lib/dates";
@@ -25,8 +26,6 @@ interface Props {
   setCardRef?: (el: HTMLElement | null) => void;
   onDragStart?: () => void;
   onDragEnd?: () => void;
-  onDragOverCard?: (before: boolean) => void;
-  onDropCard?: () => void;
 }
 
 export default function NoteCard({
@@ -37,11 +36,12 @@ export default function NoteCard({
   setCardRef,
   onDragStart,
   onDragEnd,
-  onDragOverCard,
-  onDropCard,
 }: Props) {
   const color = note.category_color;
-  const className = [styles.card, dragging && styles.dragging].filter(Boolean).join(" ");
+  const [entered, setEntered] = useState(false);
+  const className = [styles.card, !entered && styles.enter, dragging && styles.dragging]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <div
@@ -62,23 +62,15 @@ export default function NoteCard({
         }
       }}
       draggable={draggable}
+      onAnimationEnd={(e) => {
+        if (e.target === e.currentTarget) setEntered(true);
+      }}
       onDragStart={(e) => {
         e.dataTransfer.effectAllowed = "move";
         e.dataTransfer.setDragImage(transparentDragImage(), 0, 0);
         onDragStart?.();
       }}
       onDragEnd={() => onDragEnd?.()}
-      onDragOver={(e) => {
-        if (!onDragOverCard) return;
-        e.preventDefault();
-        const rect = e.currentTarget.getBoundingClientRect();
-        onDragOverCard(e.clientY < rect.top + rect.height / 2);
-      }}
-      onDrop={(e) => {
-        if (!onDropCard) return;
-        e.preventDefault();
-        onDropCard();
-      }}
     >
       <div className={styles.meta}>
         <span className={styles.date}>{friendlyDate(note.created_at)}</span>
