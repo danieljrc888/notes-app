@@ -40,7 +40,14 @@ export default function NoteEditor({ noteId }: { noteId?: string }) {
   valuesRef.current = { title, body, category };
   const loopRef = useRef<Promise<void> | null>(null);
   const mountedRef = useRef(true);
-  useEffect(() => () => void (mountedRef.current = false), []);
+  // Reset to true on every mount. A bare `() => () => (mountedRef.current = false)`
+  // leaves the ref stuck false after React (StrictMode / client-nav) remounts the
+  // component: the cleanup fires but the second setup never restores true, so the
+  // post-save setState calls get skipped and the UI freezes on "Saving…".
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => void (mountedRef.current = false);
+  }, []);
 
   useEffect(() => {
     if (!getToken()) {

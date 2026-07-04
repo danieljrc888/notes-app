@@ -1,4 +1,4 @@
-import { act } from "react";
+import { act, StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -211,6 +211,35 @@ describe("NoteEditor (existing note)", () => {
       body: "- Milk\n",
       category: 2,
     });
+  });
+
+  it("clears the Saving indicator after autosave even under StrictMode double-mount", async () => {
+    // Reproduces the client-navigation bug: React StrictMode mounts→unmounts→remounts
+    // the editor, which is how it lands here from the notes list. The post-save state
+    // updates must still run, so the label settles from "Saving…" back to "Last Edited".
+    vi.useFakeTimers();
+    mocked.getNote.mockResolvedValue(note);
+    render(
+      <StrictMode>
+        <NoteEditor noteId="7" />
+      </StrictMode>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0); // resolve categories + note fetch (twice under StrictMode)
+    });
+
+    fireEvent.change(screen.getByPlaceholderText("Pour your heart out..."), {
+      target: { value: "- Milk\n- Eggs" },
+    });
+    expect(screen.getByText("Saving…")).toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY);
+    });
+
+    expect(mocked.updateNote).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Saving…")).not.toBeInTheDocument();
+    expect(screen.getByText(/Last Edited:/)).toBeInTheDocument();
   });
 
   it("deletes the note only after confirming", async () => {
