@@ -180,15 +180,67 @@ describe("NoteEditor (existing note)", () => {
     expect(push).toHaveBeenCalledWith("/notes");
   });
 
-  it("deletes the note via the trash button", async () => {
+  it("settles the autosave loop when the server normalizes the saved value", async () => {
+    vi.useFakeTimers();
+    mocked.getNote.mockResolvedValue(note);
+    // Simulate DRF trimming whitespace: the echoed value differs from what we sent.
+    // The loop must compare against what it sent (not the echo) and stop after one save.
+    mocked.updateNote.mockImplementation(async (_id, input) => ({
+      ...note,
+      ...input,
+      title: (input.title ?? "").replace(/\s+$/, ""),
+      body: (input.body ?? "").replace(/\s+$/, ""),
+    }));
+    render(<NoteEditor noteId="7" />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0); // resolve categories + note fetch
+    });
+
+    // A trailing newline is the classic trigger for the runaway resave.
+    fireEvent.change(screen.getByPlaceholderText("Pour your heart out..."), {
+      target: { value: "- Milk\n" },
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY);
+    });
+
+    expect(mocked.updateNote).toHaveBeenCalledTimes(1);
+    expect(mocked.updateNote).toHaveBeenCalledWith(7, {
+      title: "Grocery List",
+      body: "- Milk\n",
+      category: 2,
+    });
+  });
+
+  it("deletes the note only after confirming", async () => {
     const user = userEvent.setup();
     mocked.getNote.mockResolvedValue(note);
     render(<NoteEditor noteId="7" />);
 
     await screen.findByDisplayValue("Grocery List");
     await user.click(screen.getByRole("button", { name: "Delete note" }));
+
+    // The trash button opens a confirmation — it must not delete on its own.
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(mocked.deleteNote).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(mocked.deleteNote).toHaveBeenCalledWith(7));
     expect(mocked.updateNote).not.toHaveBeenCalled();
     expect(push).toHaveBeenCalledWith("/notes");
+  });
+
+  it("keeps the note when the delete confirmation is cancelled", async () => {
+    const user = userEvent.setup();
+    mocked.getNote.mockResolvedValue(note);
+    render(<NoteEditor noteId="7" />);
+
+    await screen.findByDisplayValue("Grocery List");
+    await user.click(screen.getByRole("button", { name: "Delete note" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(mocked.deleteNote).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
   });
 });

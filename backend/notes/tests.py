@@ -114,6 +114,20 @@ class NoteAPITests(APITestCase):
         note.refresh_from_db()
         self.assertEqual(note.category, self.school)
 
+    def test_update_preserves_surrounding_whitespace(self):
+        # DRF trims whitespace by default; if the saved value differs from what the
+        # editor sent, its autosave loop resaves forever. The response must echo
+        # exactly what was sent so a note ending in a space/newline round-trips.
+        note = Note.objects.create(owner=self.user, title="N", category=self.default)
+        payload = {"title": "Groceries ", "body": "- Milk\n"}
+        response = self.client.patch(note_url(note.id), payload)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["title"], "Groceries ")
+        self.assertEqual(response.data["body"], "- Milk\n")
+        note.refresh_from_db()
+        self.assertEqual(note.title, "Groceries ")
+        self.assertEqual(note.body, "- Milk\n")
+
     def test_delete_note(self):
         note = Note.objects.create(owner=self.user, category=self.default)
         response = self.client.delete(note_url(note.id))
