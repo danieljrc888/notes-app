@@ -84,12 +84,17 @@ per-user seeding, ownership, delete-reassign, filtering, and the autosave loop.
 
 ## AI tooling
 
-Built with **Claude Code** (Anthropic's CLI) used as a pair-programmer
-throughout. Concretely, it drove:
+Two Anthropic tools did the heavy lifting:
+
+- **Claude Design** turned the provided Figma into a first high-fidelity HTML
+  pass — the starting point for the real UI.
+- **Claude Code** (Anthropic's CLI) was the pair-programmer for the build itself.
+
+Concretely, Claude Code drove:
 
 - **Scaffolding** the Django/DRF backend and the Next.js frontend from the design
   spec and API contract.
-- **Translating the design** into CSS Modules and design tokens — the multi-column
+- **Porting the first HTML** into CSS Modules and design tokens — the multi-column
   masonry, inset-ring borders, and category fills.
 - **Writing the test suites** and iterating until green.
 - **The category migration** — reshaping fixed categories into a per-user owned
