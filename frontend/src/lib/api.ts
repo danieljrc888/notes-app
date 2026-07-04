@@ -78,6 +78,8 @@ export const api = {
   updateNote: (id: number | string, input: NoteInput) =>
     request<Note>(`/notes/${id}/`, { method: "PATCH", body: input }),
   deleteNote: (id: number | string) => request<void>(`/notes/${id}/`, { method: "DELETE" }),
+  reorderNotes: (order: number[]) =>
+    request<void>("/notes/reorder/", { method: "POST", body: { order } }),
   listCategories: () => request<Category[]>("/categories/"),
   createCategory: (input: CategoryInput) =>
     request<Category>("/categories/", { method: "POST", body: input }),

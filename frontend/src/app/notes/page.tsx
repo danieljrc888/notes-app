@@ -1,22 +1,63 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { clearToken, getToken } from "@/lib/auth";
 import { filterNotes, type Filter } from "@/lib/filtering";
+import { moveNote } from "@/lib/ordering";
 import type { Category, Note } from "@/lib/types";
 import NoteCard from "@/components/NoteCard";
 import Sidebar from "@/components/Sidebar";
+import DragGhost from "@/components/DragGhost";
 import { PlusIcon } from "@/components/icons";
 import styles from "./page.module.css";
+
+const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
+function sameOrder(a: Note[], b: Note[]) {
+  if (a.length !== b.length) return false;
+  return a.every((note, i) => note.id === b[i].id);
+}
 
 export default function NotesPage() {
   const router = useRouter();
   const [notes, setNotes] = useState<Note[] | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [filter, setFilter] = useState<Filter>("All");
+  const [draggingId, setDraggingId] = useState<number | null>(null);
+  // While dragging, the reordered projection of `notes` shown live in the grid.
+  const [previewNotes, setPreviewNotes] = useState<Note[] | null>(null);
+
+  const cardEls = useRef(new Map<number, HTMLElement>());
+  const prevRects = useRef(new Map<number, DOMRect>());
+
+  // FLIP: when the order changes, animate each card from its old box to the new one.
+  useIsoLayoutEffect(() => {
+    const next = new Map<number, DOMRect>();
+    cardEls.current.forEach((el, id) => next.set(id, el.getBoundingClientRect()));
+    const prev = prevRects.current;
+    const sameSet =
+      next.size === prev.size && [...next.keys()].every((id) => prev.has(id));
+    if (sameSet) {
+      next.forEach((rect, id) => {
+        const old = prev.get(id);
+        const el = cardEls.current.get(id);
+        if (!old || !el) return;
+        const dx = old.left - rect.left;
+        const dy = old.top - rect.top;
+        if (dx === 0 && dy === 0) return;
+        el.style.transition = "none";
+        el.style.transform = `translate(${dx}px, ${dy}px)`;
+        requestAnimationFrame(() => {
+          el.style.transition = "transform 180ms ease";
+          el.style.transform = "";
+        });
+      });
+    }
+    prevRects.current = next;
+  });
 
   async function reload() {
     const [n, c] = await Promise.all([api.listNotes(), api.listCategories()]);
@@ -62,7 +103,60 @@ export default function NotesPage() {
     }
   }
 
-  const visible = notes ? filterNotes(notes, filter) : [];
+  function endDrag() {
+    setDraggingId(null);
+    setPreviewNotes(null);
+  }
+
+  // Recompute the projected order from the committed notes as the cursor moves.
+  function dragOverCard(targetId: number, before: boolean) {
+    if (draggingId === null || draggingId === targetId || !notes) return;
+    const next = moveNote(notes, draggingId, targetId, before);
+    setPreviewNotes((prev) => (prev && sameOrder(prev, next) ? prev : next));
+  }
+
+  async function dropReorder() {
+    const next = previewNotes;
+    endDrag();
+    if (!next || !notes || sameOrder(next, notes)) return;
+    setNotes(next);
+    try {
+      await api.reorderNotes(next.map((n) => n.id));
+    } catch {
+      reload().catch(() => {});
+    }
+  }
+
+  async function moveNoteToCategory(categoryId: number) {
+    const id = draggingId;
+    endDrag();
+    if (id === null || !notes) return;
+    const note = notes.find((n) => n.id === id);
+    if (!note || note.category === categoryId) return;
+    const category = categories.find((c) => c.id === categoryId);
+    setNotes(
+      notes.map((n) =>
+        n.id === id
+          ? {
+              ...n,
+              category: categoryId,
+              category_name: category?.name ?? n.category_name,
+              category_color: category?.color ?? n.category_color,
+            }
+          : n,
+      ),
+    );
+    try {
+      await api.updateNote(id, { category: categoryId });
+    } catch {
+      reload().catch(() => {});
+    }
+  }
+
+  const source = previewNotes ?? notes;
+  const visible = source ? filterNotes(source, filter) : [];
+  const draggedNote =
+    draggingId !== null ? (notes?.find((n) => n.id === draggingId) ?? null) : null;
 
   return (
     <div className={styles.page}>
@@ -84,6 +178,8 @@ export default function NotesPage() {
           onCreate={createCategory}
           onUpdate={updateCategory}
           onDelete={deleteCategory}
+          dragActive={draggingId !== null}
+          onDropNote={moveNoteToCategory}
         />
         <div className={styles.gridArea}>
           {notes !== null && visible.length === 0 && (
@@ -97,12 +193,27 @@ export default function NotesPage() {
           {visible.length > 0 && (
             <div className={styles.masonry}>
               {visible.map((note) => (
-                <NoteCard key={note.id} note={note} onClick={() => router.push(`/notes/${note.id}`)} />
+                <NoteCard
+                  key={note.id}
+                  note={note}
+                  onClick={() => router.push(`/notes/${note.id}`)}
+                  draggable
+                  dragging={draggingId === note.id}
+                  setCardRef={(el) => {
+                    if (el) cardEls.current.set(note.id, el);
+                    else cardEls.current.delete(note.id);
+                  }}
+                  onDragStart={() => setDraggingId(note.id)}
+                  onDragEnd={endDrag}
+                  onDragOverCard={(before) => dragOverCard(note.id, before)}
+                  onDropCard={dropReorder}
+                />
               ))}
             </div>
           )}
         </div>
       </div>
+      {draggedNote && <DragGhost note={draggedNote} />}
     </div>
   );
 }

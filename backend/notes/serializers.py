@@ -59,10 +59,11 @@ class NoteSerializer(serializers.ModelSerializer):
             "category",
             "category_name",
             "category_color",
+            "position",
             "created_at",
             "updated_at",
         ]
-        read_only_fields = ["created_at", "updated_at"]
+        read_only_fields = ["position", "created_at", "updated_at"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

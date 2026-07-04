@@ -12,6 +12,7 @@ export interface Note {
   category: number;
   category_name: string;
   category_color: string;
+  position: number;
   created_at: string;
   updated_at: string;
 }

@@ -20,6 +20,7 @@ function note(category: number): Note {
     category,
     category_name: c.name,
     category_color: c.color,
+    position: id,
     created_at: "2026-07-02T10:00:00Z",
     updated_at: "2026-07-02T10:00:00Z",
   };

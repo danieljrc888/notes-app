@@ -12,6 +12,7 @@ from .models import Category, Note
 User = get_user_model()
 
 NOTES_URL = "/api/notes/"
+REORDER_URL = "/api/notes/reorder/"
 CATEGORIES_URL = "/api/categories/"
 
 
@@ -154,6 +155,46 @@ class NoteAPITests(APITestCase):
         )
         foreign.refresh_from_db()
         self.assertEqual(foreign.title, "Theirs")
+
+    def test_new_note_lands_on_top_of_the_order(self):
+        first = self.client.post(NOTES_URL, {"title": "First", "category": self.default.id})
+        second = self.client.post(NOTES_URL, {"title": "Second", "category": self.default.id})
+        ids = [n["id"] for n in self.client.get(NOTES_URL).data]
+        self.assertEqual(ids, [second.data["id"], first.data["id"]])
+
+    def test_reorder_persists_new_order(self):
+        a = Note.objects.create(owner=self.user, title="A", category=self.default)
+        b = Note.objects.create(owner=self.user, title="B", category=self.default)
+        c = Note.objects.create(owner=self.user, title="C", category=self.default)
+        response = self.client.post(
+            REORDER_URL, {"order": [c.id, a.id, b.id]}, format="json"
+        )
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        ids = [n["id"] for n in self.client.get(NOTES_URL).data]
+        self.assertEqual(ids, [c.id, a.id, b.id])
+        for note, position in ((c, 0), (a, 1), (b, 2)):
+            note.refresh_from_db()
+            self.assertEqual(note.position, position)
+
+    def test_reorder_ignores_foreign_and_unknown_ids(self):
+        a = Note.objects.create(owner=self.user, title="A", category=self.default)
+        foreign = Note.objects.create(
+            owner=self.other,
+            title="F",
+            category=self.other.categories.get(is_default=True),
+        )
+        response = self.client.post(
+            REORDER_URL, {"order": [foreign.id, 999999, a.id]}, format="json"
+        )
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        a.refresh_from_db()
+        foreign.refresh_from_db()
+        self.assertEqual(a.position, 0)
+        self.assertEqual(foreign.position, 0)
+
+    def test_reorder_requires_a_list(self):
+        response = self.client.post(REORDER_URL, {"order": "nope"}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
 
 class CategoryAPITests(APITestCase):

@@ -1,0 +1,35 @@
+.ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 1000;
+  pointer-events: none;
+  width: 220px;
+  padding: 14px 16px;
+  border-radius: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  opacity: 0;
+  transform: translate(8px, 8px) scale(1);
+  transform-origin: top left;
+  transition: transform 90ms ease-out;
+}
+
+.meta {
+  font-size: 11px;
+  color: #000;
+  opacity: 0.85;
+}
+
+.title {
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-size: 18px;
+  line-height: 1.1;
+  color: #000;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
