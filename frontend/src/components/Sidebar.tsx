@@ -5,6 +5,7 @@ import type { Category, Note } from "@/lib/types";
 import { sidebarCategories, type Filter } from "@/lib/filtering";
 import CategoryDot from "./CategoryDot";
 import CategoryDialog from "./CategoryDialog";
+import ConfirmDialog from "./ConfirmDialog";
 import { PencilIcon, PlusIcon, TrashIcon } from "./icons";
 import styles from "./Sidebar.module.css";
 
@@ -18,7 +19,10 @@ interface Props {
   onDelete: (id: number) => Promise<void>;
 }
 
-type Dialog = { mode: "new" } | { mode: "edit"; category: Category };
+type Dialog =
+  | { mode: "new" }
+  | { mode: "edit"; category: Category }
+  | { mode: "delete"; category: Category };
 
 export default function Sidebar({
   categories,
@@ -62,7 +66,7 @@ export default function Sidebar({
                 type="button"
                 className={styles.actionButton}
                 aria-label={`Delete ${cat.name}`}
-                onClick={() => void onDelete(cat.id)}
+                onClick={() => setDialog({ mode: "delete", category: cat })}
               >
                 <TrashIcon />
               </button>
@@ -91,6 +95,19 @@ export default function Sidebar({
           initialName={dialog.category.name}
           initialColor={dialog.category.color}
           onSubmit={(name, color) => onUpdate(dialog.category.id, name, color)}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.mode === "delete" && (
+        <ConfirmDialog
+          title={`Delete "${dialog.category.name}"?`}
+          message="Its notes will move to your default category."
+          confirmLabel="Delete"
+          onConfirm={() => {
+            const id = dialog.category.id;
+            setDialog(null);
+            void onDelete(id);
+          }}
           onClose={() => setDialog(null)}
         />
       )}

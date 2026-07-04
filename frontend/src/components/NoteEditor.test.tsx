@@ -188,8 +188,8 @@ describe("NoteEditor (existing note)", () => {
     mocked.updateNote.mockImplementation(async (_id, input) => ({
       ...note,
       ...input,
-      title: input.title.replace(/\s+$/, ""),
-      body: input.body.replace(/\s+$/, ""),
+      title: (input.title ?? "").replace(/\s+$/, ""),
+      body: (input.body ?? "").replace(/\s+$/, ""),
     }));
     render(<NoteEditor noteId="7" />);
     await act(async () => {
