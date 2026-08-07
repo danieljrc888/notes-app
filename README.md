@@ -43,8 +43,28 @@ npm install
 npm run dev   # http://localhost:3000, expects the API at http://localhost:8000
 ```
 
+Or with Docker (Postgres + gunicorn + a standalone Next build):
+
+```bash
+docker compose up --build   # frontend on :3000, API on :8000
+```
+
 Tests: `uv run python manage.py test` (backend) and `npm test` (frontend,
 Vitest). Also `npm run lint` and `npm run build`.
+
+End-to-end: `npm run test:e2e` (Playwright; starts both dev servers itself and
+runs against your local dev database). One-time setup:
+`npx playwright install chromium`. Covers the full journey — signup, autosaved
+note creation and editing, login round-trip — and drag-and-drop reordering with
+persistence across reloads.
+
+## Configuration
+
+The backend reads its settings from environment variables, all optional with
+dev-friendly defaults (SQLite, `DEBUG` on, localhost CORS) — see
+`backend/.env.example`. Setting `DATABASE_URL` switches to Postgres;
+`docker-compose.yml` wires that up, runs migrations on boot, and serves static
+files through WhiteNoise with `DEBUG` off.
 
 ## Key decisions
 
